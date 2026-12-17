@@ -9,7 +9,7 @@
 # False positive: allowlist it in that repo's .gitleaks.toml, or put a `gitleaks:allow` comment on
 # the line.
 
-gl="${GITLEAKS:-$(command -v gitleaks)}"
+gl="${GITLEAKS:-$(command -v gitleaks)}"  # missing or not executable = commit refused (fail closed)
 if [ -z "$gl" ] || [ ! -x "$gl" ]; then
   echo "agent-git-guard: gitleaks not found (install it, or set GITLEAKS=/path/to/gitleaks); commit refused" >&2
   exit 1

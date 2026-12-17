@@ -46,6 +46,9 @@ expect "allowed remote via symlink"      0 git push -q "file://$sandbox/shared-l
 expect "work remote, feature branch"     0 git push -q "$sandbox/shared/work/app.git" feature
 expect "work remote, main refused"       1 git push -q "$sandbox/shared/work/app.git" main
 expect "work remote, tag refused"        1 git push -q "$sandbox/shared/work/app.git" v1
+git --git-dir="$sandbox/shared/work/app.git" update-ref refs/heads/main "$(git rev-parse HEAD)"
+expect "work remote, deleting main refused" 1 git push -q "$sandbox/shared/work/app.git" :main
+expect "work remote, deleting feature ok"   0 git push -q "$sandbox/shared/work/app.git" :feature
 expect "backup remote, backup branch"    0 git push -q "$sandbox/backup.git" main:backup
 expect "backup remote, other refused"    1 git push -q "$sandbox/backup.git" main
 expect "unknown remote refused"          1 git push -q "$sandbox/elsewhere/app.git" main
@@ -62,6 +65,7 @@ if command -v gitleaks >/dev/null 2>&1; then
   # A made-up Stripe-style key that gitleaks' default rules flag.
   printf 'STRIPE_KEY = "sk_live_%s"\n' "4eC39HqLyjWDarjtT1zdp7dcTYooMQauvdEDq54NiTph" >c.txt && git add c.txt
   expect "secret commit refused" 1 git commit -qm secret
+  expect "missing gitleaks refuses commit" 1 env GITLEAKS=/nonexistent/gitleaks git commit -qm secret
   grep -q "4eC39HqLyjWDarjtT1zdp7dc" "$sandbox/out" && fail "secret appeared in hook output" || ok "secret redacted in output"
 else
   echo "skip  secret tests (gitleaks not installed)"

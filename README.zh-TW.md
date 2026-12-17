@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-給 AI 寫程式代理人所用帳號的兩個全域 git hook：只能 push 到你允許的地方，也不能 commit 看起來像金鑰的東西。因為裝在 git 而不是代理人裡，任何代理人都適用（Hermes、Claude Code、Codex、Aider…）。
+給 AI 寫程式代理人所用帳號的兩個全域 git hook：只能 push 到你允許的地方；commit 的變更裡有看起來像金鑰的東西，就拒絕 commit。因為裝在 git 而不是代理人裡，任何代理人都適用（Hermes、Claude Code、Codex、Aider…）。
 
 **適合誰：** 讓代理人用自己的使用者帳號自己 commit、push，想要一道不靠模型守規矩的硬限制。「絕對不要 push 到 GitHub」這種提示規則，總有一次會失效。
 
@@ -20,9 +20,9 @@
 
 ## 需求
 
-- Git 2.54 以上（`git --version`）。在 macOS 上用 2.54.0 開發和測試。
+- Git 2.54 以上。較舊的 macOS 和不少 Linux 發行版內建的 git 比較舊，請從 Homebrew 或套件管理工具裝新版。要確認的是**代理人實際用的那支 git**：在代理人自己的 shell 裡跑 `which git` 和 `git --version`，`PATH` 不同可能就是另一支 git，它不認得這些 hook。在 macOS 上用 git 2.54.0 開發和測試；Linux 應該可以用，但沒測過。
 - bash（macOS 內建的 3.2 就可以）。
-- 金鑰掃描需要 gitleaks（`brew install gitleaks`，測試版本 8.30.1）。沒裝的話加 `--no-secrets`。
+- 金鑰掃描需要 gitleaks（macOS：`brew install gitleaks`；Linux：到 [gitleaks releases 頁面](https://github.com/gitleaks/gitleaks/releases) 下載執行檔；測試版本 8.30.1）。沒裝的話加 `--no-secrets`。
 
 ## 安裝
 
@@ -53,6 +53,8 @@ deny   <url-glob> <ref-glob>...   # 這些 ref 一律拒絕，就算別的規則
 - 比對樣式是 shell pattern，`*` 也會比對到 `/`。ref 要寫全名：`refs/heads/main`、`refs/tags/*`。
 - 本機 remote 也會用實際路徑比對，所以透過 symlink 的資料夾，規則用哪種寫法都對得上。
 - 規則檔不存在或有不認得的動詞時，所有 push 都拒絕（出錯就擋）。
+- hook 看到的是 git 記錄的 URL 原文，所以 `git@github.com:you/repo.git`、`https://github.com/you/repo`、`ssh://…` 是不同的字串。照 `git remote -v` 顯示的抄，或用涵蓋各種寫法的樣式，例如 `*github.com[:/]you/agent-backup*`。
+- 刪除遠端分支也算 push 到那個分支：受保護的 `main` 也刪不掉。允許的分支被 force push **偵測不到**（hook 只看得到 ref 名稱），這要靠伺服器端保護。
 
 範例：代理人可以推到你審查用的共用 bare repo；工作用的 repo 可以推功能分支，但不能推 `main`；GitHub 上只能更新一個備份分支：
 
@@ -62,11 +64,11 @@ deny   /srv/git/work/*  refs/heads/main  refs/tags/*
 only   git@github.com:you/agent-backup.git  refs/heads/backup
 ```
 
-規則檔位置可以用 `AGENT_GIT_GUARD_RULES=/path/to/file` 改。
+規則檔位置可以用 `AGENT_GIT_GUARD_RULES=/path/to/file` 改。hook 看到的是執行 git 那個程序的環境變數，所以要設在代理人程序取得環境的地方（它的服務設定或 shell profile），只設在你自己的終端機沒用。一般用不到這兩個變數（另一個是下面的 `GITLEAKS`）。
 
 ## 金鑰掃描
 
-只掃描已 stage 的變更，舊的歷史不會擋住新的 commit。誤判的話，在那個 repo 的 `.gitleaks.toml` 加入允許清單，或在那一行加上 `gitleaks:allow` 註解。hook 的 `PATH` 找不到 gitleaks 時，設定 `GITLEAKS=/path/to/gitleaks`。
+只掃描已 stage 的變更，舊的歷史不會擋住新的 commit。不在範圍內：commit 訊息，以及 gitleaks 規則認不出來的東西（它是靠樣式比對）。hook 執行時找不到 gitleaks，commit 會被**拒絕**（出錯就擋），安裝壞掉也不會悄悄放行金鑰。誤判的話，在那個 repo 的 `.gitleaks.toml` 加入允許清單，或在那一行加上 `gitleaks:allow` 註解。hook 的 `PATH` 找不到 gitleaks 時，設定 `GITLEAKS=/path/to/gitleaks`。
 
 ## 測試
 
