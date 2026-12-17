@@ -1,0 +1,15 @@
+# agent-git-guard push rules. Copied to ~/.config/agent-git-guard/push-rules on first install.
+# Format: <verb> <url-glob> [<ref-glob> ...]   ("*" also matches "/"; refs are full names)
+#   allow  remote may receive any branch or tag
+#   only   remote may receive only the listed refs
+#   deny   listed refs are refused on that remote, even if another rule allows it
+# A remote that matches no allow/only rule is refused.
+
+# Shared bare repositories on this machine, where you review the agent's branches:
+allow  /srv/git/*
+
+# Work repositories: the agent may push feature branches, never main or release tags.
+deny   /srv/git/work/*  refs/heads/main  refs/tags/*
+
+# A backup remote on GitHub that may receive one branch only:
+# only   git@github.com:you/agent-backup.git  refs/heads/backup
