@@ -69,8 +69,10 @@ deny   <url-glob> <ref-glob>...   # these refs are refused, even if another rule
 - Local remotes are also matched by their real path, so a symlinked folder matches rules written either way.
 - A missing rules file or an unknown verb refuses every push (fails closed).
 - The hook sees the URL exactly as git has it, so `git@github.com:you/repo.git`, `https://github.com/you/repo`
-  and `ssh://…` are different strings. Copy it from `git remote -v`, or use a glob that covers the forms you
-  use, e.g. `*github.com[:/]you/agent-backup*`.
+  and `ssh://…` are different strings. Copy it from `git remote -v`, and write one rule line per
+  form you use.
+- Avoid a leading or trailing `*` on hosted URLs: `*github.com[:/]you/app*` also matches `you/app-prod` and
+  `evil-github.com/you/app`.
 - Deleting a remote branch counts as pushing to it: a protected `main` can't be deleted either. Force pushes
   to an allowed branch are **not** detected (the hook only sees ref names); protect against those on the server.
 

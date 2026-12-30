@@ -53,7 +53,8 @@ deny   <url-glob> <ref-glob>...   # 這些 ref 一律拒絕，就算別的規則
 - 比對樣式是 shell pattern，`*` 也會比對到 `/`。ref 要寫全名：`refs/heads/main`、`refs/tags/*`。
 - 本機 remote 也會用實際路徑比對，所以透過 symlink 的資料夾，規則用哪種寫法都對得上。
 - 規則檔不存在或有不認得的動詞時，所有 push 都拒絕（出錯就擋）。
-- hook 看到的是 git 記錄的 URL 原文，所以 `git@github.com:you/repo.git`、`https://github.com/you/repo`、`ssh://…` 是不同的字串。照 `git remote -v` 顯示的抄，或用涵蓋各種寫法的樣式，例如 `*github.com[:/]you/agent-backup*`。
+- hook 看到的是 git 記錄的 URL 原文，所以 `git@github.com:you/repo.git`、`https://github.com/you/repo`、`ssh://…` 是不同的字串。照 `git remote -v` 顯示的抄，用到幾種寫法就寫幾行規則。
+- 託管平台的 URL 前後不要加 `*`：`*github.com[:/]you/app*` 也會比對到 `you/app-prod` 和 `evil-github.com/you/app`。
 - 刪除遠端分支也算 push 到那個分支：受保護的 `main` 也刪不掉。允許的分支被 force push **偵測不到**（hook 只看得到 ref 名稱），這要靠伺服器端保護。
 
 範例：代理人可以推到你審查用的共用 bare repo；工作用的 repo 可以推功能分支，但不能推 `main`；GitHub 上只能更新一個備份分支：

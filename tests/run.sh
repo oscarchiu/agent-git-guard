@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end test in a throwaway HOME: install, push to allowed/denied remotes, commit a fake secret.
-# Usage: tests/run.sh   (needs git 2.54+; the secret test is skipped without gitleaks)
+# Usage: tests/run.sh   (needs git 2.54+; the secret scan tests are skipped without gitleaks)
 set -u
 here=$(cd "$(dirname "$0")/.." && pwd -P)
 sandbox=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/agent-git-guard-test.XXXXXX")" && pwd -P)  # real path, as rules should be written
@@ -27,7 +27,7 @@ git hook list pre-commit 2>/dev/null | grep -qx agent-git-guard-secrets && ok "p
 
 # Remotes: shared/ (allowed), shared/work/ (main protected), backup (one branch only), elsewhere (refused).
 mkdir -p "$sandbox/shared/work" "$sandbox/elsewhere"
-for r in shared/app shared/work/app backup elsewhere/app; do git init -q --bare "$sandbox/$r.git"; done
+for r in shared/app shared/work/app backup backup-prod elsewhere/app; do git init -q --bare "$sandbox/$r.git"; done
 ln -s "$sandbox/shared" "$sandbox/shared-link"
 cat >"$XDG_CONFIG_HOME/agent-git-guard/push-rules" <<EOF
 # test rules
@@ -39,7 +39,8 @@ expect "re-install keeps rules" 0 "$here/install.sh"
 grep -q "test rules" "$XDG_CONFIG_HOME/agent-git-guard/push-rules" && ok "rules kept" || fail "rules kept"
 
 git init -q -b main "$sandbox/repo" && cd "$sandbox/repo" || exit 1
-echo hi >a.txt && git add a.txt && git commit -qm one
+echo hi >a.txt && git add a.txt
+GITLEAKS="$(type -P true)" git commit -qm one  # setup only: a stand-in scanner, so the push tests also run without gitleaks
 git branch -q feature && git tag v1
 expect "allowed remote, main"            0 git push -q "$sandbox/shared/app.git" main
 expect "allowed remote via symlink"      0 git push -q "file://$sandbox/shared-link/app.git" feature
@@ -51,6 +52,7 @@ expect "work remote, deleting main refused" 1 git push -q "$sandbox/shared/work/
 expect "work remote, deleting feature ok"   0 git push -q "$sandbox/shared/work/app.git" :feature
 expect "backup remote, backup branch"    0 git push -q "$sandbox/backup.git" main:backup
 expect "backup remote, other refused"    1 git push -q "$sandbox/backup.git" main
+expect "similar repo name refused"       1 git push -q "$sandbox/backup-prod.git" main:backup
 expect "unknown remote refused"          1 git push -q "$sandbox/elsewhere/app.git" main
 expect "github refused (no network hit)" 1 git push -q https://github.com/example/example.git main
 mv "$XDG_CONFIG_HOME/agent-git-guard/push-rules" "$sandbox/rules.bak"
@@ -59,13 +61,18 @@ echo "nonsense $sandbox/shared/*" >"$XDG_CONFIG_HOME/agent-git-guard/push-rules"
 expect "bad rule refuses"                1 git push -q "$sandbox/shared/app.git" main
 mv "$sandbox/rules.bak" "$XDG_CONFIG_HOME/agent-git-guard/push-rules"
 
+# Runs with or without gitleaks; the staged change is harmless, so only the missing scanner can refuse it.
+echo "normal change" >b.txt && git add b.txt
+expect "missing gitleaks refuses commit" 1 env GITLEAKS=/nonexistent/gitleaks git commit -qm clean
+grep -q "gitleaks not found" "$sandbox/out" && ok "missing gitleaks is the reason" || fail "missing gitleaks is the reason"
+
 if command -v gitleaks >/dev/null 2>&1; then
-  echo "normal change" >b.txt && git add b.txt
   expect "clean commit passes" 0 git commit -qm clean
   # A made-up Stripe-style key that gitleaks' default rules flag.
   printf 'STRIPE_KEY = "sk_live_%s"\n' "4eC39HqLyjWDarjtT1zdp7dcTYooMQauvdEDq54NiTph" >c.txt && git add c.txt
   expect "secret commit refused" 1 git commit -qm secret
-  expect "missing gitleaks refuses commit" 1 env GITLEAKS=/nonexistent/gitleaks git commit -qm secret
+  # These two read the output of the commit just above; keep them right after it.
+  grep -q "REDACTED" "$sandbox/out" && ok "finding shown redacted" || fail "finding shown redacted"
   grep -q "4eC39HqLyjWDarjtT1zdp7dc" "$sandbox/out" && fail "secret appeared in hook output" || ok "secret redacted in output"
 else
   echo "skip  secret tests (gitleaks not installed)"
